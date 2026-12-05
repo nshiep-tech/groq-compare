@@ -617,7 +617,7 @@ footer{
       <button class="btn sec" id="clearKey" type="button">Xóa</button>
     </div>
   </div>
-  <div class="hint">Key chỉ lưu trên trình duyệt này, không nằm trong mã nguồn. Nội dung bạn nhập được gửi trực tiếp tới Groq.</div>
+  <div id="keyMsg" class="note err" style="display:none"></div><div class="hint">Key chỉ lưu trên trình duyệt này, không nằm trong mã nguồn. Nội dung bạn nhập được gửi trực tiếp tới Groq.</div>
 </details>
 
     <section class="card" id="ctl">
@@ -697,20 +697,39 @@ keyEl.value=localStorage.getItem("groq_api_key")||"";
 function getKey(){return keyEl.value.trim();}
 keyEl.addEventListener("change",()=>{const v=getKey();v?localStorage.setItem("groq_api_key",v):localStorage.removeItem("groq_api_key");setBadge(false);});
 $("clearKey").onclick=()=>{keyEl.value="";localStorage.removeItem("groq_api_key");setBadge(false);};
+function showKeyMsg(t){const m=$("keyMsg");if(!m)return;m.textContent=t;m.style.display=t?"":"none";if(t){const dt=$("connect");if(dt)dt.open=true;}}
 function setBadge(ok,txt){const b=$("keyBadge");const dt=$("connect");if(dt&&ok)dt.open=false;b.className="badge "+(ok?"ok":"no");b.textContent=txt||(ok?"Đã kết nối":"Chưa kết nối");}
 $("testKey").onclick=async()=>{
-  const k=getKey();if(!k){setBadge(false,"Chưa nhập key");return;}
+  const k=getKey();showKeyMsg("");
+  const kp=keyProblem(k);if(kp){setBadge(false,"Key chưa đúng");showKeyMsg(kp);return;}
   localStorage.setItem("groq_api_key",k);setBadge(false,"Đang kiểm tra...");
   try{const r=await fetch(API+"/models",{headers:{Authorization:"Bearer "+k}});
     if(r.ok)setBadge(true);else setBadge(false,r.status===401?"Key không hợp lệ":"Lỗi "+r.status);
-  }catch(e){setBadge(false,"Không kết nối được tới Groq");}
+  }catch(e){setBadge(false,"Chưa tới được Groq");showKeyMsg(await netDiag(e));}
 };
+
+/* ---------- chẩn đoán lỗi kết nối ---------- */
+function keyProblem(k){
+  if(!k)return "Chưa nhập key.";
+  if(!/^[\x21-\x7E]+$/.test(k))return "Key chứa ký tự lạ hoặc khoảng trắng (bàn phím điện thoại có thể tự sửa khi dán). Hãy xóa ô key, dán lại key nguyên bản từ console.groq.com.";
+  if(!/^gsk_/.test(k))return "Key Groq phải bắt đầu bằng gsk_. Hãy kiểm tra lại key đã dán.";
+  return "";
+}
+async function netDiag(e){
+  const d=(e&&e.name?e.name:"Lỗi")+": "+(e&&e.message?e.message:"không rõ");
+  if(navigator.onLine===false)return "Thiết bị đang không có mạng. ("+d+")";
+  let reach=false;
+  try{await fetch(API+"/models",{mode:"no-cors"});reach=true;}catch(x){}
+  if(reach)return "Đã tới được máy chủ Groq nhưng trình duyệt không nhận được phản hồi hợp lệ. Hãy thử: tắt tiện ích chặn quảng cáo hoặc chế độ riêng tư, đổi sang Wi-Fi hoặc 4G, hoặc dùng trình duyệt khác. ("+d+")";
+  return "Mạng hiện tại không tới được api.groq.com (có thể nhà mạng hoặc DNS chặn). Hãy đổi Wi-Fi/4G, hoặc bật VPN, hoặc đổi DNS (ví dụ 1.1.1.1). ("+d+")";
+}
 
 /* ---------- gọi mô hình ---------- */
 async function call(model,messages,maxTokens){
+  const kp=keyProblem(getKey());if(kp)throw new Error(kp);
   const t0=performance.now();let res;
   try{res=await fetch(API+"/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+getKey(),"Content-Type":"application/json"},body:JSON.stringify({model,messages,max_completion_tokens:maxTokens,temperature:0.4})});}
-  catch(e){throw new Error("Không kết nối được tới Groq (kiểm tra mạng hoặc trình duyệt chặn).");}
+  catch(e){throw new Error(await netDiag(e));}
   const sec=(performance.now()-t0)/1000;let d=null;try{d=await res.json();}catch(e){}
   if(!res.ok){
     const m=(d&&d.error&&d.error.message)||("HTTP "+res.status);
@@ -751,7 +770,7 @@ $("docFile").addEventListener("change",async e=>{
       pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
       const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
       for(let p=1;p<=pdf.numPages&&t.length<200000;p++){const pg=await pdf.getPage(p);const c=await pg.getTextContent();t+="\n[Trang "+p+"]\n"+c.items.map(x=>x.str).join(" ");}
-      if(t.replace(/\[Trang \d+\]|\s/g,"").length<50)throw new Error("PDF này có vẻ là bản scan (không có lớp chữ). Hãy chụp từng trang và dùng chức năng 'Đọc ảnh'.");
+      if(t.replace(/\[Trang \d+\]|\s/g,"").length<50)throw new Error("PDF này là bản scan (chỉ có hình, không có lớp chữ nên chưa đọc được trực tiếp). Hãy dùng file Word/bản PDF gốc có chữ, hoặc chụp từng trang rồi dùng chức năng 'Đọc ảnh' (chỉ Qwen).");
     }else if(n.endsWith(".docx")){
       t=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value;
     }else{t=await f.text();}
