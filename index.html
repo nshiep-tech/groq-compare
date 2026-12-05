@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>So sánh GPT-OSS 120B và Qwen3.8-27B qua Groq</title>
+<style>
+  :root {
+    --bg: #f7f8fb;
+    --card: #ffffff;
+    --text: #1d2433;
+    --muted: #5b6478;
+    --border: #d9deea;
+    --accent: #2453d6;
+    --accent-text: #ffffff;
+    --err: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 16px;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+  .author { font-weight: 700; font-size: 1.05rem; letter-spacing: .3px; }
+  .school { color: var(--muted); font-size: .92rem; }
+  h1 { font-size: 1.25rem; margin: 10px 0 0; }
+  section.panel {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin: 16px 0;
+  }
+  label { display: block; font-weight: 600; margin-bottom: 6px; font-size: .95rem; }
+  input[type="password"], select, textarea {
+    width: 100%;
+    font: inherit;
+    color: var(--text);
+    background: #ffffff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1 1 200px; }
+  .hint { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--accent-text);
+    border-radius: 8px;
+    padding: 10px 18px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  button.secondary {
+    background: #ffffff;
+    color: var(--accent);
+  }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .results {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  @media (min-width: 720px) {
+    .results.two { grid-template-columns: 1fr 1fr; }
+  }
+  .result {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .result h3 {
+    margin: 0 0 8px;
+    font-size: 1rem;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .meta { color: var(--muted); font-size: .82rem; font-weight: 400; }
+  .answer { white-space: pre-wrap; word-wrap: break-word; font-size: .96rem; }
+  .error { color: var(--err); }
+  .status { color: var(--muted); font-size: .9rem; margin-top: 8px; min-height: 1.2em; }
+  footer { color: var(--muted); font-size: .8rem; padding: 24px 0; text-align: center; }
+  @media (max-width: 480px) {
+    h1 { font-size: 1.1rem; }
+    .answer { font-size: .94rem; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="author">NGUYỄN SỸ HIỆP</div>
+    <div class="school">Trường Đại học Công nghệ Thông tin và Truyền thông (ICTU), Đại học Thái Nguyên</div>
+    <h1>So sánh GPT-OSS 120B và Qwen3.8-27B qua Groq</h1>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="panel">
+    <label for="apiKey">Groq API key</label>
+    <div class="row">
+      <input type="password" id="apiKey" placeholder="gsk_..." autocomplete="off">
+      <button class="secondary" id="clearKey" type="button" style="flex: 0 0 auto;">Xóa key</button>
+    </div>
+    <div class="hint">Key được lưu trên trình duyệt này (localStorage), không lưu trong mã nguồn hay trên GitHub. Dùng máy khác hoặc trình duyệt khác thì cần nhập lại.</div>
+  </section>
+
+  <section class="panel">
+    <div class="row">
+      <div>
+        <label for="mode">Chế độ</label>
+        <select id="mode">
+          <option value="compare">So sánh cả hai model</option>
+          <option value="openai/gpt-oss-120b">Chỉ GPT-OSS 120B</option>
+          <option value="qwen/qwen3.8-27b">Chỉ Qwen3.8-27B</option>
+        </select>
+      </div>
+      <div>
+        <label for="maxTokens">Độ dài tối đa (token)</label>
+        <select id="maxTokens">
+          <option value="512">Ngắn (512)</option>
+          <option value="1500" selected>Vừa (1500)</option>
+          <option value="4000">Dài (4000)</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top: 14px;">
+      <label for="question">Câu hỏi</label>
+      <textarea id="question" placeholder="Nhập câu hỏi hoặc dán đoạn văn bản cần xử lý..."></textarea>
+    </div>
+
+    <div class="actions">
+      <button id="send" type="button">Gửi câu hỏi</button>
+      <button class="secondary" id="reset" type="button">Xóa kết quả</button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <div class="results" id="results"></div>
+
+  <footer>Giao diện chạy hoàn toàn trên trình duyệt. Dữ liệu được gửi trực tiếp đến api.groq.com.</footer>
+</main>
+
+<script>
+(function () {
+  const MODELS = {
+    "openai/gpt-oss-120b": "GPT-OSS 120B",
+    "qwen/qwen3.8-27b": "Qwen3.8-27B"
+  };
+  const API_URL = "https://api.groq.com/openai/v1/chat/completions";
+  const KEY_STORAGE = "groq_api_key";
+
+  const $ = (id) => document.getElementById(id);
+  const apiKeyInput = $("apiKey");
+  const questionEl = $("question");
+  const modeEl = $("mode");
+  const maxTokensEl = $("maxTokens");
+  const sendBtn = $("send");
+  const resetBtn = $("reset");
+  const clearKeyBtn = $("clearKey");
+  const statusEl = $("status");
+  const resultsEl = $("results");
+
+  // Khôi phục key đã nhập trong phiên hiện tại
+  // Key được ghi nhớ trên trình duyệt này (localStorage) để không phải nhập lại mỗi lần mở trang
+  apiKeyInput.value = localStorage.getItem(KEY_STORAGE) || "";
+  apiKeyInput.addEventListener("change", () => {
+    const v = apiKeyInput.value.trim();
+    if (v) localStorage.setItem(KEY_STORAGE, v);
+    else localStorage.removeItem(KEY_STORAGE);
+  });
+  clearKeyBtn.addEventListener("click", () => {
+    apiKeyInput.value = "";
+    localStorage.removeItem(KEY_STORAGE);
+    setStatus("Đã xóa key khỏi phiên này.");
+  });
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg;
+    statusEl.className = "status" + (isError ? " error" : "");
+  }
+
+  function escapeText(s) {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  async function callModel(modelId, question, maxTokens, apiKey) {
+    const started = performance.now();
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + apiKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: modelId,
+        messages: [
+          { role: "system", content: "Trả lời bằng tiếng Việt, rõ ràng, có cấu trúc." },
+          { role: "user", content: question }
+        ],
+        max_completion_tokens: maxTokens
+      })
+    });
+    const seconds = ((performance.now() - started) / 1000).toFixed(2);
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* không phải JSON */ }
+    if (!res.ok) {
+      const msg = (data && data.error && data.error.message) || ("HTTP " + res.status);
+      throw new Error(msg);
+    }
+    const choice = data.choices && data.choices[0];
+    let content = (choice && choice.message && choice.message.content) || "";
+    // Bỏ phần suy luận <think>...</think> của model Qwen nếu có
+    content = content.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    if (!content) {
+      content = choice && choice.finish_reason === "length"
+        ? "(Hết giới hạn token trước khi có câu trả lời. Hãy chọn độ dài 'Dài' hoặc 'Vừa'.)"
+        : "(Không có nội dung trả về)";
+    }
+    const usage = data.usage || {};
+    return { content, seconds, tokens: usage.completion_tokens };
+  }
+
+  function renderCard(modelId, container) {
+    const card = document.createElement("div");
+    card.className = "result";
+    card.innerHTML =
+      '<h3>' + escapeText(MODELS[modelId]) +
+      '<span class="meta" data-meta>Đang chờ...</span></h3>' +
+      '<div class="answer" data-answer>Đang xử lý...</div>';
+    container.appendChild(card);
+    return {
+      setResult(r) {
+        card.querySelector("[data-answer]").textContent = r.content;
+        const t = r.tokens != null ? " · " + r.tokens + " token" : "";
+        card.querySelector("[data-meta]").textContent = r.seconds + " giây" + t;
+      },
+      setError(msg) {
+        const a = card.querySelector("[data-answer]");
+        a.textContent = "Lỗi: " + msg;
+        a.classList.add("error");
+        card.querySelector("[data-meta]").textContent = "Thất bại";
+      }
+    };
+  }
+
+  sendBtn.addEventListener("click", async () => {
+    const apiKey = apiKeyInput.value.trim();
+    const question = questionEl.value.trim();
+    if (!apiKey) { setStatus("Vui lòng nhập Groq API key.", true); return; }
+    if (!question) { setStatus("Vui lòng nhập câu hỏi.", true); return; }
+
+    localStorage.setItem(KEY_STORAGE, apiKey);
+    const maxTokens = parseInt(maxTokensEl.value, 10);
+    const mode = modeEl.value;
+    const targets = mode === "compare" ? Object.keys(MODELS) : [mode];
+
+    resultsEl.innerHTML = "";
+    resultsEl.className = "results" + (targets.length > 1 ? " two" : "");
+    const cards = targets.map((m) => ({ id: m, ui: renderCard(m, resultsEl) }));
+
+    sendBtn.disabled = true;
+    setStatus("Đang gửi yêu cầu...");
+
+    await Promise.all(cards.map(async (c) => {
+      try {
+        const r = await callModel(c.id, question, maxTokens, apiKey);
+        c.ui.setResult(r);
+      } catch (err) {
+        c.ui.setError(err.message || String(err));
+      }
+    }));
+
+    sendBtn.disabled = false;
+    setStatus("Hoàn tất.");
+  });
+
+  resetBtn.addEventListener("click", () => {
+    resultsEl.innerHTML = "";
+    setStatus("");
+  });
+})();
+</script>
+</body>
+</html>
